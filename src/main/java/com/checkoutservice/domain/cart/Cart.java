@@ -6,13 +6,27 @@ import java.util.List;
 public class Cart {
     private final String id;
     private final String currency;
-    private final List<CartItem> items = new ArrayList<>();
+    private final List<CartItem> cartItems = new ArrayList<>();
 
-    public Cart(String id, String currency) { this.id = id; this.currency = currency == null ? "USD" : currency; }
+    public Cart(String id, String currency) {
+        this.id = id;
+        this.currency = currency == null ? "USD" : currency;
+    }
 
-    public String id() { return id; }
-    public String currency() { return currency; }
-    public List<CartItem> items() { return items; }
+    // Methods:
+    public void addItem(CartItem item) { cartItems.add(item); }
 
-    public void add(CartItem item) { items.add(item); }
+    // Getters:
+    public String getId() {
+        return id;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public List<CartItem> getItems() {
+        return cartItems;
+    }
 }
+

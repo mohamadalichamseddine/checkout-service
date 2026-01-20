@@ -80,6 +80,22 @@ paths:
         '404':
           description: Cart not found
 
+    delete:
+      tags: [ Carts ]
+      summary: Delete a cart by id
+      operationId: deleteCart
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          description: Cart identifier
+      responses:
+        '204':
+          description:
+        '404':
+          description: Cart not found
+
   /checkouts:
     post:
       tags: [Checkout]
@@ -127,6 +143,21 @@ paths:
                 $ref: '#/components/schemas/GetOrderResult'
         '404':
           description: Order not found
+    delete:
+      tags: [ Orders ]
+      summary: Delete an order by id
+      operationId: deleteOrder
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+          description: Order identifier
+      responses:
+        '204':
+          description:
+        '404':
+          description: Order not found
 
 components:
   schemas:
@@ -150,14 +181,41 @@ components:
     CheckoutJob:
       type: object
       properties:
-        cartId: { type: string, example: "c_123" }
-        currency: { type: string, example: USD, nullable: true }
-        couponCode: { type: string, example: WELCOME10, nullable: true }
+        cartId:
+          type: string
+          example: "c_123"
+        currency:
+          type: string
+          example: USD
+          nullable: true
+        couponCode:
+          type: string
+          example: WELCOME10
+          nullable: true
         paymentProvider:
           type: string
-          description: MockPay | FailPay | CashOnDelivery | COD
-          example: MockPay
-      required: [cartId]
+          description: CashOnDelivery | PaypalPay | CreditCardPay | FailPay
+          example: CreditCardPay
+        coupons:
+          type: array
+          description: Additional coupon codes
+          items:
+            type: string
+          example: ["WELCOME10", "VIP10"]
+        taxRate:
+          type: number
+          description: Tax percentage (e.g. 15 = 15%)
+          example: 15
+        shippingCost:
+          type: number
+          description: Flat shipping cost
+          example: 5
+        shippingThreshold:
+          type: number
+          description: Free-shipping threshold
+          example: 50
+      required:
+        - cartId
 
     # ---- Responses (Results) ----
     CreateCartResult:
@@ -212,7 +270,7 @@ components:
           example: 18.0
         provider:
           type: string
-          example: MockPay
+          example: CreditCardPay
       required: [orderId, state, total, provider]
 
     GetOrderResult:

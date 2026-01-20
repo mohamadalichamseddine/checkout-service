@@ -1,13 +1,13 @@
 package com.checkoutservice.domain.pricing;
 
-import com.checkoutservice.domain.cart.*;
+import com.checkoutservice.domain.cart.CartItem;
 
 public class BasePriceCalculator extends AbstractPricingCalculator {
-    protected void apply(PricingContext ctx){
-        double sum = ctx.cart.items().stream()
-                .mapToDouble(i -> i.lineTotal().amount())
-                .sum();
-        ctx.subtotal = sum;
-        ctx.finalizeTotals();
+    @Override
+    protected void apply(PricingContext pricingContext) {
+        pricingContext.subtotal = pricingContext.cart.getItems()
+                        .stream()
+                        .mapToDouble(cartItemIter -> cartItemIter.lineTotal().amount())
+                        .sum();
     }
 }
