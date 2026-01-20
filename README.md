@@ -3,13 +3,13 @@
 
 ---
 
-## ❓ About
+## About
 A lightweight **checkout service** built with **Java (Spring Boot)**, following clean architecture principles and documented with an **OpenAPI Specification**.  
 It demonstrates a modular approach to cart, checkout, payment, and order management with in-memory persistence for easy demo and testing.
 
 ---
 
-## ✨ Features
+## Features
 - **Cart Management** – create carts, add items, view contents
 - **Checkout Flow** – compute totals with coupons, tax, shipping
 - **Order Lifecycle** – track order states (`AwaitingPayment`, `Paid`, `Failed`)
@@ -19,26 +19,26 @@ It demonstrates a modular approach to cart, checkout, payment, and order managem
 
 ---
 
-## 📂 Project structure
+## Project structure
 ```
-📂 checkout-service/
-├─ 📂 src/main/
-│  ├─ 📂 java/com/checkoutservice/
-│  │  ├─ 📂 api/             # API Layer (Controllers / REST endpoints)
-│  │  ├─ 📂 app/             # Application Layer (Orchestration)
-│  │  │  └─ 📂 beans/        # request/response models
-│  │  ├─ 📂 domain/          # Core business logic
-│  │  │  ├─ 📂 cart/
-│  │  │  ├─ 📂 order/
-│  │  │  ├─ 📂 pricing/
-│  │  │  └─ 📂 payment/
-│  │  └─ 📂 persistence/     # Persistance Layer (Infra / Repository contracts)
+checkout-service/
+├─ src/main/
+│  ├─ java/com/checkoutservice/
+│  │  ├─ api/             # API Layer (Controllers / REST endpoints)
+│  │  ├─ app/             # Application Layer (Orchestration)
+│  │  │  └─ beans/        # request/response models
+│  │  ├─ domain/          # Core business logic
+│  │  │  ├─ cart/
+│  │  │  ├─ order/
+│  │  │  ├─ pricing/
+│  │  │  └─ payment/
+│  │  └─ persistence/     # Persistance Layer (Infra / Repository contracts)
 │  │
-│  ├─ 📂 resources/
+│  ├─ resources/
 │  │  ├─ openapi.yaml         # API contract
 │  │  └─ application.properties
 │  │
-│  ├─ 📂 docs/                # UML diagrams
+│  ├─ docs/                # UML diagrams
 │  │
 ├─ pom.xml
 └─ README.md
@@ -46,7 +46,7 @@ It demonstrates a modular approach to cart, checkout, payment, and order managem
 
 ---
 
-## 📄 API Specification
+## API Specification
 
 This project includes a full **OpenAPI specification** describing all REST endpoints, request/response models, and error structures.
 
@@ -56,14 +56,14 @@ You can view the specification using Swagger UI (online): https://editor.swagger
 
 ---
 
-## 📦 Build and package
+## Build and package
 ```
 mvn clean package
 ```
 
 ---
 
-## 💻 Launching the service
+## Launching the service
 We need to launch the jar generated above.
 ```
 java -jar target/checkout-service.jar
