@@ -1,6 +1,7 @@
 package com.checkoutservice.app;
 
 import com.checkoutservice.app.beans.*;
+import com.checkoutservice.app.exceptions.*;
 
 import com.checkoutservice.domain.cart.Cart;
 import com.checkoutservice.domain.cart.CartItem;
@@ -10,86 +11,101 @@ import com.checkoutservice.domain.cart.Money;
 import com.checkoutservice.domain.order.Order;
 import com.checkoutservice.domain.order.OrderRepository;
 
-import com.checkoutservice.domain.payment.FailPayStrategy;
-import com.checkoutservice.domain.payment.MockPayStrategy;
-import com.checkoutservice.domain.payment.CashOnDeliveryStrategy;
-import com.checkoutservice.domain.payment.PaymentStrategy;
+import com.checkoutservice.domain.payment.*;
 
-import com.checkoutservice.domain.pricing.BasePriceCalculator;
-import com.checkoutservice.domain.pricing.CouponCalculator;
-import com.checkoutservice.domain.pricing.PricingCalculator;
-import com.checkoutservice.domain.pricing.PricingContext;
-import com.checkoutservice.domain.pricing.TaxCalculator;
-import com.checkoutservice.domain.pricing.ShippingCalculator;
+import com.checkoutservice.domain.pricing.*;
 
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class CheckoutService {
 
+    // ===== Instance variables =====
     private final CartRepository carts;
     private final OrderRepository orders;
 
-    /**
-     * Pricing pipeline (Chain of Responsibility):
-     * Base → Coupon → Tax(15%) → Shipping($5, free ≥ $50)
-     * All amounts are doubles (no cents type).
-     */
-    private final PricingCalculator calculator =
-            new BasePriceCalculator()
-                    .setNext(new CouponCalculator())
-                    .setNext(new TaxCalculator(0.15))            // 15% tax (demo)
-                    .setNext(new ShippingCalculator(5.0, 50.0)); // $5 shipping; free over $50
-
+    // // ===== Constructor =====
     public CheckoutService(CartRepository carts, OrderRepository orders) {
         this.carts = carts;
         this.orders = orders;
     }
 
-    // ===== Carts =====
-
-    public CreateCartResult createCart(CreateCartJob createCartJob) {
-        var createdCartId = carts.create(createCartJob.currency());
-        return new CreateCartResult(createdCartId);
+    // ===== Cart handling =====
+    public CreateCartResult createCart(CreateCartJob job) {
+        String cartId = carts.create(job.currency());
+        return new CreateCartResult(cartId);
     }
 
-    private List<CartItemResult> buildCartItemResults(List<CartItem> domainCartItems){
-        var items = new ArrayList<CartItemResult>();
-        for(var cartItem : domainCartItems){
-            items.add(new CartItemResult(cartItem.productId(), cartItem.qty(), cartItem.unitPrice().amount(), cartItem.lineTotal().amount()));
+    public GetCartResult addItemToCart(String cartId, AddCartItemJob job) {
+        Cart cart = carts.get(cartId);
+        if (cart == null) {
+            throw new CartNotFoundException(cartId);
         }
 
-        return items;
+        Money unitPrice = new Money(job.unitPrice(), cart.getCurrency());
+        CartItem item = new CartItem(job.productId(), job.qty(), unitPrice);
+
+        Cart updated = carts.addItem(cartId, item);
+
+        return convertToGetCartResult(updated);
     }
 
-    public GetCartResult addItemToCart(String id, AddCartItemJob addCartItemJob) {
-        // Use the cart's currency when constructing Money for the item
-        Cart cart = carts.get(id);
-        CartItem item = new CartItem(addCartItemJob.productId(), addCartItemJob.qty(), new Money(addCartItemJob.unitPrice(), cart.currency()));
-        Cart cartResult = carts.addItem(id, item);
+    public GetCartResult getCart(String cartId) {
+        Cart cart = carts.get(cartId);
+        if (cart == null) {
+            throw new CartNotFoundException(cartId);
+        }
 
-        return new GetCartResult(cartResult.id(), cartResult.currency(), buildCartItemResults(cartResult.items()));
+        return convertToGetCartResult(cart);
     }
 
-    public GetCartResult getCart(String id) {
-        Cart cart = carts.get(id);
-        return new GetCartResult(cart.id(), cart.currency(), buildCartItemResults(cart.items()));
+    private GetCartResult convertToGetCartResult(Cart cart) {
+        List<CartItemResult> items = cart.getItems().stream()
+                .map(ci -> new CartItemResult(
+                        ci.getProductID(),
+                        ci.getQuantity(),
+                        ci.getUnitPrice().amount(),
+                        ci.lineTotal().amount()
+                ))
+                .toList();
+
+        return new GetCartResult(cart.getId(), cart.getCurrency(), items);
     }
 
-    // ===== Checkout =====
+    public void deleteCart(String cartId) {
+        Cart cart = carts.get(cartId);
+        if (cart == null) {
+            throw new CartNotFoundException(cartId);
+        }
+        
+        carts.delete(cartId);
+    }
+
+
+    // ===== Checkout handling =====
 
     public CheckoutResult start(CheckoutJob checkoutJob) {
         Cart cart = carts.get(checkoutJob.cartId());
+        if (cart == null) {
+            throw new CartNotFoundException(checkoutJob.cartId());
+        }
+
+        // Build pricing chain of commands dynamically per request
+        PricingCalculator calculator = new PricingCalculatorBuilder()
+                .withCoupons(checkoutJob.coupons())
+                .withShipping(checkoutJob.shippingCost(), checkoutJob.shippingThreshold())
+                .withTaxRate(checkoutJob.taxRate())
+                .build();
 
         // Run pricing pipeline
         PricingContext pricingContext = calculator.calculate(new PricingContext(cart, checkoutJob.couponCode()));
+        pricingContext.finalizeTotals();
 
         // Determine currency (prefer request; fallback to cart)
         String currency = (checkoutJob.currency() == null || checkoutJob.currency().isBlank())
-                ? cart.currency()
+                ? cart.getCurrency()
                 : checkoutJob.currency();
 
         // Create Order with total as Money(double, currency)
@@ -97,14 +113,10 @@ public class CheckoutService {
 
         // Pick payment strategy at runtime
         String providerName = (checkoutJob.paymentProvider() == null || checkoutJob.paymentProvider().isBlank())
-                ? "MockPay"
+                ? "FailPay"
                 : checkoutJob.paymentProvider();
 
-        PaymentStrategy strategy = switch (providerName) {
-            case "FailPay" -> new FailPayStrategy();
-            case "COD", "CashOnDelivery" -> new CashOnDeliveryStrategy();
-            default -> new MockPayStrategy();
-        };
+        PaymentStrategy strategy = resolvePaymentStrategy(providerName);
 
         boolean ok = strategy.pay(pricingContext.total);
         if (ok) {
@@ -117,10 +129,32 @@ public class CheckoutService {
         return new CheckoutResult(order.getId(), order.stateName(), pricingContext.total, strategy.name());
     }
 
-    // ===== Orders =====
+    // TODO? add exception, and exception handling. After that, Fail and Mock payments should be removed.
+    private PaymentStrategy resolvePaymentStrategy(String providerName){
+        return switch (providerName) {
+            case "COD", "CashOnDelivery" -> new CashOnDeliveryStrategy();
+            case "PaypalPay" -> new PaypalPayStrategy();
+            case "CreditCardPay" -> new CreditCardPayStrategy();
+            default -> new FailPayStrategy();
+        };
+    }
+
+    // ===== Orders Handling =====
 
     public GetOrderResult getOrder(String id) {
         var order = orders.get(id);
+        if (order == null) {
+            throw new OrderNotFoundException(id);
+        }
+
         return new GetOrderResult(order.getId(), order.amount().amount(), order.amount().currency(), order.stateName());
+    }
+
+    public void deleteOrder(String orderId) {
+        var order = orders.get(orderId);
+        if (order == null) {
+            throw new OrderNotFoundException(orderId);
+        }
+        orders.delete(orderId);
     }
 }
