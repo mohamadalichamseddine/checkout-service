@@ -3,14 +3,19 @@ package com.checkoutservice.domain.pricing;
 public abstract class AbstractPricingCalculator implements PricingCalculator {
     protected PricingCalculator next;
 
-    public PricingCalculator setNext(PricingCalculator n){
-        this.next = n;
-        return n;
+    @Override
+    public PricingCalculator setNext(PricingCalculator next) {
+        this.next = next;
+        return next; 
     }
 
-    public PricingContext calculate(PricingContext ctx){
+    @Override
+    public PricingContext calculate(PricingContext ctx) {
         apply(ctx);
-        return (next == null) ? ctx : next.calculate(ctx);
+        if (next != null) {
+            return next.calculate(ctx);
+        }
+        return ctx;
     }
 
     protected abstract void apply(PricingContext ctx);

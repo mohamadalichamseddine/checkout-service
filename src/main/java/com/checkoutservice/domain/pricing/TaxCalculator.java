@@ -1,17 +1,15 @@
 package com.checkoutservice.domain.pricing;
 
 public class TaxCalculator extends AbstractPricingCalculator {
-    private final double rate; // e.g., 0.15 for 15%
+    private final Double rate;
 
-    public TaxCalculator(double rate) {
+    public TaxCalculator(Double rate) {
         this.rate = rate;
     }
 
     @Override
     protected void apply(PricingContext ctx) {
-        // tax applied on (subtotal - discounts)
-        double taxable = Math.max(0.0, ctx.subtotal - ctx.discounts);
-        ctx.tax += taxable * rate;
-        ctx.finalizeTotals();
+        double taxPercent = rate != null ? rate : 0;
+        ctx.tax = Math.max(0, ctx.subtotal - ctx.discounts) * (taxPercent / 100.0);
     }
 }
